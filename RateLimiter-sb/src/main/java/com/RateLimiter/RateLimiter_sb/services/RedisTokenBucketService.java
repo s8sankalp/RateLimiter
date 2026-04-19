@@ -69,4 +69,25 @@ public class RedisTokenBucketService {
             jedis.set(lastRefillKey, String.valueOf(now));
         }
     }
+
+    /**
+     * Returns the current token count for the given client without consuming a token.
+     * Triggers a refill calculation first so the returned value is accurate.
+     *
+     * @param clientId the client identifier
+     * @return number of tokens currently available (0 if bucket is empty or client is unknown)
+     */
+    public long getTokenCount(String clientId) {
+        String tokenKey = TOKENS_KEY_PREFIX + clientId;
+        try (Jedis jedis = jedisPool.getResource()) {
+            refillTokens(clientId, jedis);
+            String tokenStr = jedis.get(tokenKey);
+            return tokenStr != null
+                    ? Long.parseLong(tokenStr)
+                    : rateLimiterProperties.getCapacity();
+        } catch (Exception e) {
+            log.error("Redis error fetching token count for client [{}]: {}", clientId, e.getMessage());
+            return -1; // Indicate unavailability
+        }
+    }
 }
